@@ -2,9 +2,12 @@
     "manifest_version": 3,
     "name": "Instagram Tracker",
     "version": "1.0.0",
+    "action": {},
+    "permissions": ["storage"],
     "content_scripts": [
         {
-            "js": "index.js"
+            "matches": ["https://www.instagram.com/*"],
+            "js": ["index.js"]
         }
     ],
     "background": {
