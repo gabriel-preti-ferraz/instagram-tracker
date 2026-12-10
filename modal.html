@@ -1,6 +1,53 @@
 <div class="overlay">
-    <div class="modal">
-        <h1>TEST</h1>
-        <button id="close">Close</button>
+    <div class="modal" role="dialog" aria-modal="true">
+        <header class="header">
+            <h1>Instagram Tracker</h1>
+            <button id="close" aria-label="Close">✕</button>
+        </header>
+
+        <nav class="tabs">
+            <button class="tab active" data-tab="my-profile">My Profile</button>
+            <button class="tab" data-tab="third-party">Third-Party Profiles</button>
+        </nav>
+
+        <main class="content">
+            <section data-panel="my-profile">
+                <div class="block">
+                    <div class="block-header">
+                        <h3>Not following you back</h3>
+                        <div class="load-info">
+                            <span class="last-load" data-date="not-following-back">Never loaded</span>
+                            <button class="load" data-load="not-following-back">Load</button>
+                        </div>
+                    </div>
+                    <ul class="list" id="not-following-back"></ul>
+                </div>
+                <div class="block">
+                    <div class="block-header">
+                        <h3>Follower updates</h3>
+                        <div class="load-info">
+                            <span class="last-load" data-date="my-followers">Never loaded</span>
+                            <button class="load" data-load="my-followers">Load</button>
+                        </div>
+                    </div>
+                    <ul class="list" id="my-followers"></ul>
+                </div>
+            </section>
+
+            <section data-panel="third-party" hidden>
+                <div class="block">
+                    <h3>Profiles</h3>
+                    <ul class="list" id="profiles"></ul>
+                </div>
+                <div class="block">
+                    <h3>Follower updates</h3>
+                    <ul class="list" id="their-followers"></ul>
+                </div>
+                <div class="block">
+                    <h3>Following updates</h3>
+                    <ul class="list" id="their-following"></ul>
+                </div>
+            </section>
+        </main>
     </div>
 </div>
