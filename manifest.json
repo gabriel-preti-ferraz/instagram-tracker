@@ -10,6 +10,12 @@
             "js": ["index.js", "modal.js"]
         }
     ],
+    "web_accessible_resources": [
+        {
+            "resources": ["modal.html", "modal.css"],
+            "matches": ["https://www.instagram.com/*"]
+        }
+    ],
     "background": {
         "service_worker": "service-worker.js"
     }
