@@ -11,7 +11,7 @@ async function openModal(api) {
 
     root.getElementById("close").addEventListener("click", () => host.remove())
     setupTabs(root)
-    setupLists(root, api)
+    await setupLists(root, api)
     setupLoadButtons(root, api)
 
     document.body.appendChild(host)
@@ -135,7 +135,7 @@ function renderList(root, id, users, { onSelect, onLoad, emptyText = "Nothing to
                 runLoad(button, async () => {
                     profile.lastLoad = await onLoad(username)
                     date.textContent = formatDate(profile.lastLoad)
-                    user.click() 
+                    user.click()
                 })
             )
 
@@ -146,9 +146,12 @@ function renderList(root, id, users, { onSelect, onLoad, emptyText = "Nothing to
     })
 }
 
-function setupLists(root, api) {
-    renderList(root, "not-following-back", [])
-    renderList(root, "my-followers", [])
+async function setupLists(root, api) {
+    for (const id of ["not-following-back", "my-followers"]) {
+        const saved = await api.getList(id)
+        renderList(root, id, saved?.users ?? [])
+        root.querySelector(`[data-date="${id}"]`).textContent = formatDate(saved?.loadedAt)
+    }
 
     const showProfile = (username) => {
         const data = api.getProfile(username)
