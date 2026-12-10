@@ -54,8 +54,8 @@ function setupLoadButtons(root, api) {
 
         button.addEventListener("click", () =>
             runLoad(button, async () => {
-                const { users, loadedAt } = await api.loadList(id)
-                renderList(root, id, users)
+                const { users, loadedAt, emptyText } = await api.loadList(id)
+                renderList(root, id, users, { emptyText })
                 root.querySelector(`[data-date="${id}"]`).textContent = formatDate(loadedAt)
             })
         )
@@ -149,7 +149,7 @@ function renderList(root, id, users, { onSelect, onLoad, emptyText = "Nothing to
 async function setupLists(root, api) {
     for (const id of ["not-following-back", "my-followers"]) {
         const saved = await api.getList(id)
-        renderList(root, id, saved?.users ?? [])
+        renderList(root, id, saved?.users ?? [], { emptyText: saved?.emptyText })
         root.querySelector(`[data-date="${id}"]`).textContent = formatDate(saved?.loadedAt)
     }
 

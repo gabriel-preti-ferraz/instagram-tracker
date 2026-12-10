@@ -51,6 +51,32 @@ async function getNotFollowingBack() {
 const results = {}
 const wait = () => new Promise((resolve) => setTimeout(resolve, 600))
 
+async function loadFollowerUpdates(key) {
+    const userId = getLoggedUserId()
+    const snapshotKey = `snapshot:${userId}:followers`
+
+    const current = Object.fromEntries(await fetchAllUsers(userId, "followers"))
+    const previous = (await chrome.storage.local.get(snapshotKey))[snapshotKey]
+
+    let users = []
+    let emptyText = "First load saved. Load again later to see changes."
+
+    if (previous) {
+        const diff = (from, other, change) =>
+            Object.entries(from)
+                .filter(([id]) => !(id in other))
+                .map(([, user]) => ({ ...user, change }))
+                .sort((a, b) => a.username.localeCompare(b.username))
+
+        users = [...diff(current, previous, "+"), ...diff(previous, current, "-")]
+        emptyText = "No changes since the previous load."
+    }
+
+    const result = { users, emptyText, loadedAt: Date.now() }
+    await chrome.storage.local.set({ [snapshotKey]: current, [key]: result })
+    return result
+}
+
 const listKey = (id) => `list:${getLoggedUserId()}:${id}`
 
 const api = {
@@ -67,21 +93,13 @@ const api = {
     },
 
     async loadList(id) {
-        if (id === "not-following-back") {
-            const key = listKey(id)
-            const result = { users: await getNotFollowingBack(), loadedAt: Date.now() }
-            await chrome.storage.local.set({ [key]: result })
-            return result
-        }
+        const key = listKey(id)
 
-        await wait()
-        const examples = {
-            "my-followers": [
-                { username: "exemplo_tres", change: "+" },
-                { username: "exemplo_quatro", change: "-" },
-            ],
-        }
-        return { users: examples[id], loadedAt: new Date() }
+        if (id === "my-followers") return loadFollowerUpdates(key)
+
+        const result = { users: await getNotFollowingBack(), loadedAt: Date.now() }
+        await chrome.storage.local.set({ [key]: result })
+        return result
     },
 
     async loadProfile(username) {
