@@ -1,4 +1,4 @@
-async function openModal() {
+async function openModal(api) {
     if (document.getElementById("extension-modal")) return
 
     const host = document.createElement("div")
@@ -11,8 +11,8 @@ async function openModal() {
 
     root.getElementById("close").addEventListener("click", () => host.remove())
     setupTabs(root)
-    loadExampleData(root)
-    setupLoadButtons(root)
+    setupLists(root, api)
+    setupLoadButtons(root, api)
 
     document.body.appendChild(host)
     loadFont()
@@ -48,13 +48,13 @@ async function runLoad(button, task) {
     }
 }
 
-function setupLoadButtons(root) {
+function setupLoadButtons(root, api) {
     root.querySelectorAll("[data-load]").forEach((button) => {
         const id = button.dataset.load
 
         button.addEventListener("click", () =>
             runLoad(button, async () => {
-                const { users, loadedAt } = await fetchList(id)
+                const { users, loadedAt } = await api.loadList(id)
                 renderList(root, id, users)
                 root.querySelector(`[data-date="${id}"]`).textContent = formatDate(loadedAt)
             })
@@ -78,9 +78,6 @@ function createAvatar(url) {
     return avatar
 }
 
-// users: [{ username: "user", avatar: "https://..." (opcional), change: "+" | "-" (opcional), lastLoad (opcional) }]
-// onLoad: if passed, each item displays the date of the last load and a "Load" button
-// onSelect: if passed, each item becomes a select button instead of a link
 function renderList(root, id, users, { onSelect, onLoad, emptyText = "Nothing to show yet." } = {}) {
     const list = root.getElementById(id)
     list.replaceChildren()
@@ -138,7 +135,7 @@ function renderList(root, id, users, { onSelect, onLoad, emptyText = "Nothing to
                 runLoad(button, async () => {
                     profile.lastLoad = await onLoad(username)
                     date.textContent = formatDate(profile.lastLoad)
-                    user.click()
+                    user.click() 
                 })
             )
 
@@ -149,27 +146,12 @@ function renderList(root, id, users, { onSelect, onLoad, emptyText = "Nothing to
     })
 }
 
-// Exemplo: troque pela chamada da sua API
-async function fetchList(id) {
-    await new Promise((resolve) => setTimeout(resolve, 600))
-    const examples = {
-        "not-following-back": [{ username: "exemplo_um" }, { username: "exemplo_dois" }],
-        "my-followers": [
-            { username: "exemplo_tres", change: "+" },
-            { username: "exemplo_quatro", change: "-" },
-        ],
-    }
-    return { users: examples[id], loadedAt: new Date() }
-}
-
-function loadExampleData(root) {
+function setupLists(root, api) {
     renderList(root, "not-following-back", [])
     renderList(root, "my-followers", [])
 
-    const results = {}
-
     const showProfile = (username) => {
-        const data = results[username]
+        const data = api.getProfile(username)
         const emptyText = "Click Load to fetch this profile."
         renderList(root, "their-followers", data?.followers ?? [], { emptyText })
         renderList(root, "their-following", data?.following ?? [], { emptyText })
@@ -179,17 +161,9 @@ function loadExampleData(root) {
     renderList(root, "their-followers", [], { emptyText })
     renderList(root, "their-following", [], { emptyText })
 
-    renderList(root, "profiles", [{ username: "perfil_a" }, { username: "perfil_b" }], {
+    renderList(root, "profiles", api.profiles, {
         onSelect: showProfile,
-        // Exemplo: troque pela chamada da sua API. Deve devolver a data do carregamento
-        onLoad: async (username) => {
-            await new Promise((resolve) => setTimeout(resolve, 600))
-            results[username] = {
-                followers: [{ username: `seguidor_de_${username}`, change: "+" }],
-                following: [{ username: `seguido_por_${username}`, change: "-" }],
-            }
-            return new Date()
-        },
+        onLoad: async (username) => (await api.loadProfile(username)).loadedAt,
     })
 }
 
