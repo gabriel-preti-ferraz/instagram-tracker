@@ -1,3 +1,4 @@
+// api: { getList, loadList, getProfiles, addProfile, removeProfile, loadProfile, getProfile } (definidos no index.js)
 async function openModal(api) {
     if (document.getElementById("extension-modal")) return
 
@@ -18,6 +19,7 @@ async function openModal(api) {
     loadFont()
 }
 
+// Mostra a seção da aba clicada e esconde as outras
 function setupTabs(root) {
     const tabs = root.querySelectorAll(".tab")
     const panels = root.querySelectorAll("[data-panel]")
@@ -30,24 +32,28 @@ function setupTabs(root) {
     })
 }
 
+// Data no formato do navegador; sem data, mostra "Never loaded"
 function formatDate(date) {
     if (!date) return "Never loaded"
     return new Date(date).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" })
 }
 
-async function runLoad(button, task) {
+// Desativa o botão enquanto carrega, para evitar cliques repetidos
+async function runLoad(button, task, onError) {
     button.disabled = true
     button.textContent = "Loading..."
     try {
         await task()
     } catch (err) {
         console.error(err)
+        onError?.(err)
     } finally {
         button.disabled = false
         button.textContent = "Load"
     }
 }
 
+// Botões de "My Profile"
 function setupLoadButtons(root, api) {
     root.querySelectorAll("[data-load]").forEach((button) => {
         const id = button.dataset.load
@@ -62,6 +68,7 @@ function setupLoadButtons(root, api) {
     })
 }
 
+// Foto do perfil: o círculo cinza fica no lugar se não houver foto ou se ela falhar
 function createAvatar(url) {
     const avatar = document.createElement("span")
     avatar.className = "avatar"
@@ -78,7 +85,10 @@ function createAvatar(url) {
     return avatar
 }
 
-function renderList(root, id, users, { onSelect, onLoad, emptyText = "Nothing to show yet." } = {}) {
+// users: [{ username: "fulano", avatar: "https://..." (opcional), change: "+" | "-" (opcional), lastLoad (opcional) }]
+// onLoad: se for passado, cada item ganha a data do último carregamento e um botão "Load"
+// onSelect: se for passado, cada item vira um botão de seleção em vez de um link
+function renderList(root, id, users, { onSelect, onLoad, onRemove, onError, emptyText = "Nothing to show yet." } = {}) {
     const list = root.getElementById(id)
     list.replaceChildren()
 
@@ -105,6 +115,7 @@ function renderList(root, id, users, { onSelect, onLoad, emptyText = "Nothing to
 
         user.appendChild(createAvatar(avatar))
 
+        // textContent (e não innerHTML) para não executar nada vindo da API
         user.append(`@${username}`)
 
         if (onSelect) {
@@ -123,6 +134,7 @@ function renderList(root, id, users, { onSelect, onLoad, emptyText = "Nothing to
 
         if (onLoad) {
             item.className = "row"
+            item.dataset.username = username
 
             const date = document.createElement("span")
             date.className = "last-load"
@@ -135,45 +147,120 @@ function renderList(root, id, users, { onSelect, onLoad, emptyText = "Nothing to
                 runLoad(button, async () => {
                     profile.lastLoad = await onLoad(username)
                     date.textContent = formatDate(profile.lastLoad)
-                    user.click()
-                })
+                    user.click() // seleciona o perfil e mostra o resultado
+                }, onError)
             )
 
             item.append(date, button)
+
+            if (onRemove) {
+                const remove = document.createElement("button")
+                remove.className = "remove"
+                remove.textContent = "✕"
+                remove.title = `Remove @${username}`
+                remove.setAttribute("aria-label", remove.title)
+                remove.addEventListener("click", () => onRemove(username))
+                item.append(remove)
+            }
         }
 
         list.appendChild(item)
     })
 }
 
+// Estado inicial das listas e seleção de perfis
 async function setupLists(root, api) {
+    // Mostra a última lista salva de "My Profile", se houver
     for (const id of ["not-following-back", "my-followers"]) {
         const saved = await api.getList(id)
         renderList(root, id, saved?.users ?? [], { emptyText: saved?.emptyText })
         root.querySelector(`[data-date="${id}"]`).textContent = formatDate(saved?.loadedAt)
     }
 
-    const showProfile = (username) => {
-        const data = api.getProfile(username)
-        const emptyText = "Click Load to fetch this profile."
-        renderList(root, "their-followers", data?.followers ?? [], { emptyText })
-        renderList(root, "their-following", data?.following ?? [], { emptyText })
-    }
-
-    const emptyText = "Select a profile above."
-    renderList(root, "their-followers", [], { emptyText })
-    renderList(root, "their-following", [], { emptyText })
-
-    renderList(root, "profiles", api.profiles, {
-        onSelect: showProfile,
-        onLoad: async (username) => (await api.loadProfile(username)).loadedAt,
-    })
+    await setupProfiles(root, api)
 }
 
+// Seção "Third-Party Profiles": adicionar, remover, selecionar e carregar
+async function setupProfiles(root, api) {
+    const form = root.getElementById("add-form")
+    const input = root.getElementById("add-input")
+    const addButton = form.querySelector("button")
+    const error = root.getElementById("profile-error")
+    let selected
+
+    const showError = (message = "") => {
+        error.textContent = message
+        error.hidden = !message
+    }
+
+    const showResults = (data, emptyText) => {
+        renderList(root, "their-followers", data?.followers ?? [], { emptyText: data?.emptyText ?? emptyText })
+        renderList(root, "their-following", data?.following ?? [], { emptyText: data?.emptyText ?? emptyText })
+    }
+
+    const showProfile = async (username) => {
+        selected = username
+        const data = await api.getProfile(username)
+        if (selected === username) showResults(data, "Click Load to fetch this profile.")
+    }
+
+    const refresh = async () => {
+        renderList(root, "profiles", await api.getProfiles(), {
+            emptyText: "No profiles yet. Add one above.",
+            onSelect: showProfile,
+            onLoad: async (username) => {
+                showError()
+                return (await api.loadProfile(username)).loadedAt
+            },
+            onError: (err) => showError(err.message),
+            onRemove: async (username) => {
+                await api.removeProfile(username)
+                if (selected === username) {
+                    selected = undefined
+                    showResults(undefined, "Select a profile above.")
+                }
+                await refresh()
+            },
+        })
+    }
+
+    // Impede que os atalhos do Instagram capturem o que é digitado
+    input.addEventListener("keydown", (event) => event.stopPropagation())
+
+    form.addEventListener("submit", async (event) => {
+        event.preventDefault()
+        if (!input.value.trim() || addButton.disabled) return
+
+        showError()
+        addButton.disabled = true
+        addButton.textContent = "Adding..."
+        try {
+            const username = await api.addProfile(input.value)
+            input.value = ""
+            await refresh()
+            // Faz o primeiro load do perfil recém-adicionado
+            const row = [...root.querySelectorAll("#profiles .row")].find((r) => r.dataset.username === username)
+            row?.querySelector(".load").click()
+        } catch (err) {
+            console.error(err)
+            showError(err.message)
+        } finally {
+            addButton.disabled = false
+            addButton.textContent = "Add"
+        }
+    })
+
+    showResults(undefined, "Select a profile above.")
+    await refresh()
+}
+
+// Opcional: usa o Inter.ttf se ele estiver na extensão
 async function loadFont() {
     try {
         const buffer = await fetch(chrome.runtime.getURL("Inter.ttf")).then((res) => res.arrayBuffer())
         const font = new FontFace("Inter", buffer, { weight: "100 900" })
         document.fonts.add(await font.load())
-    } catch {}
+    } catch {
+        // Sem a fonte, o CSS usa a fonte padrão do sistema
+    }
 }

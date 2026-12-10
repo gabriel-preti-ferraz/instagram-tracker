@@ -37,6 +37,11 @@
             <section data-panel="third-party" hidden>
                 <div class="block">
                     <h3>Profiles</h3>
+                    <form class="add-form" id="add-form">
+                        <input id="add-input" type="text" placeholder="@username" aria-label="Username" autocomplete="off" spellcheck="false">
+                        <button class="load" type="submit">Add</button>
+                    </form>
+                    <p class="error" id="profile-error" role="alert" hidden></p>
                     <ul class="list" id="profiles"></ul>
                 </div>
                 <div class="block">
