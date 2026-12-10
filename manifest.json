@@ -1,0 +1,13 @@
+{
+    "manifest_version": 3,
+    "name": "Instagram Tracker",
+    "version": "1.0.0",
+    "content_scripts": [
+        {
+            "js": "index.js"
+        }
+    ],
+    "background": {
+        "service_worker": "service-worker.js"
+    }
+}
