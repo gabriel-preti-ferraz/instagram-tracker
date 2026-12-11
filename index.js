@@ -21,34 +21,102 @@ async function getJson(url) {
 }
 
 async function fetchAllUsers(userId, type, limit = Infinity) {
-    const users = new Map()
-    let maxId
+    const users = new Map();
+    const cursors = new Set();
+
+    let maxId;
+    let useOrdering = type === "following";
+    let firstRequest = true;
 
     do {
-        const params = new URLSearchParams({ count: type === "following" ? "200" : "50" })
-        if (maxId) params.set("max_id", maxId)
+        const params = new URLSearchParams({
+            count: type === "following" ? "200" : "50"
+        });
 
-        const response = await fetch(`/api/v1/friendships/${userId}/${type}/?${params}`, {
-            headers: { "X-IG-App-ID": IG_APP_ID },
-            credentials: "include",
-        })
-
-        if (!response.ok) throw new Error(`Instagram returned ${response.status} in ${type}`)
-        const data = await response.json()
-        if (!Array.isArray(data.users)) throw new Error(`Unexpected response in ${type}`)
-
-        for (const user of data.users) {
-            users.set(String(user.pk), { username: user.username, avatar: user.profile_pic_url })
+        if (type === "followers") {
+            params.set("search_surface", "follow_list_page");
         }
 
-        if (users.size > limit) throw new Error(`This profile is too large (limit: ${limit}).`)
+        if (type === "following" && useOrdering) {
+            params.set("order", "date_followed_latest");
+        }
+
+        if (maxId) {
+            params.set("max_id", maxId);
+        }
+
+        const url =
+            `/api/v1/friendships/${userId}/${type}/?${params}`;
+
+        const response = await fetch(url, {
+            headers: {
+                "X-IG-App-ID": IG_APP_ID
+            },
+            credentials: "include"
+        });
+
+        if (!response.ok) {
+            throw new Error(
+                `Instagram returned ${response.status} in ${type}`
+            );
+        }
+
+        const data = await response.json();
+
+        if (!Array.isArray(data.users)) {
+            throw new Error(`Unexpected response in ${type}`);
+        }
+
+        if (
+            firstRequest &&
+            type === "following" &&
+            useOrdering &&
+            data.users.length === 0 &&
+            data.has_more
+        ) {
+            useOrdering = false;
+            maxId = undefined;
+            await pause();
+            continue;
+        }
+
+        firstRequest = false;
+
+        for (const user of data.users) {
+            const id = String(user.pk ?? user.pk_id);
+
+            if (!id || id === "undefined") continue;
+
+            users.set(id, {
+                id,
+                username: user.username,
+                avatar: user.profile_pic_url
+            });
+        }
+
+        if (users.size > limit) {
+            throw new Error(
+                `This profile is too large (limit: ${limit}).`
+            );
+        }
 
         maxId = data.next_max_id
-        if (maxId) await pause()
-    } while (maxId)
+            ? String(data.next_max_id)
+            : undefined;
 
-    console.log(`${type}: ${users.size} users loaded`)
-    return users
+        if (!data.has_more || !maxId || cursors.has(maxId)) {
+            break;
+        }
+
+        cursors.add(maxId);
+
+        if (maxId) await pause();
+
+    } while (maxId);
+
+    console.log(`${type}: ${users.size} users loaded`);
+
+    return users;
 }
 
 async function getNotFollowingBack() {
