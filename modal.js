@@ -91,59 +91,66 @@ function renderList(root, id, users, { onSelect, onRemove, emptyText = "Nothing 
         return
     }
 
-    users.forEach((profile) => {
-        const { username, avatar, change, status } = profile
-        const item = document.createElement("li")
-        const user = document.createElement(onSelect ? "button" : "a")
-        user.className = "user"
+    [...users]
+        .sort((a, b) => {
+            if (a.change === "+" && b.change !== "+") return -1
+            if (a.change !== "+" && b.change === "+") return 1
+            return 0
+        })
 
-        if (change) {
-            const sign = document.createElement("span")
-            sign.className = `change ${change === "+" ? "positive" : "negative"}`
-            sign.textContent = change === "+" ? "+" : "−"
-            user.appendChild(sign)
-        }
+        .forEach((profile) => {
+            const { username, avatar, change, status } = profile
+            const item = document.createElement("li")
+            const user = document.createElement(onSelect ? "button" : "a")
+            user.className = "user"
 
-        user.appendChild(createAvatar(avatar))
+            if (change) {
+                const sign = document.createElement("span")
+                sign.className = `change ${change === "+" ? "positive" : "negative"}`
+                sign.textContent = change === "+" ? "+" : "−"
+                user.appendChild(sign)
+            }
 
-        user.append(`@${username}`)
+            user.appendChild(createAvatar(avatar))
 
-        if (status) {
-            const badge = document.createElement("span")
-            badge.className = `badge ${status}`
-            badge.textContent = status === "unavailable" ? "Unavailable" : "Reactivated"
-            user.appendChild(badge)
-        }
+            user.append(`@${username}`)
 
-        if (onSelect) {
-            user.addEventListener("click", () => {
-                list.querySelectorAll(".user").forEach((u) => u.classList.remove("selected"))
-                user.classList.add("selected")
-                onSelect(username)
-            })
-        } else {
-            user.href = `https://www.instagram.com/${encodeURIComponent(username)}/`
-            user.target = "_blank"
-            user.rel = "noopener"
-        }
+            if (status) {
+                const badge = document.createElement("span")
+                badge.className = `badge ${status}`
+                badge.textContent = status === "unavailable" ? "Unavailable" : "Reactivated"
+                user.appendChild(badge)
+            }
 
-        item.appendChild(user)
+            if (onSelect) {
+                user.addEventListener("click", () => {
+                    list.querySelectorAll(".user").forEach((u) => u.classList.remove("selected"))
+                    user.classList.add("selected")
+                    onSelect(username)
+                })
+            } else {
+                user.href = `https://www.instagram.com/${encodeURIComponent(username)}/`
+                user.target = "_blank"
+                user.rel = "noopener"
+            }
 
-        if (onRemove) {
-            item.className = "row"
-            item.dataset.username = username
+            item.appendChild(user)
 
-            const remove = document.createElement("button")
-            remove.className = "remove"
-            remove.textContent = "✕"
-            remove.title = `Remove @${username}`
-            remove.setAttribute("aria-label", remove.title)
-            remove.addEventListener("click", () => onRemove(username))
-            item.append(remove)
-        }
+            if (onRemove) {
+                item.className = "row"
+                item.dataset.username = username
 
-        list.appendChild(item)
-    })
+                const remove = document.createElement("button")
+                remove.className = "remove"
+                remove.textContent = "✕"
+                remove.title = `Remove @${username}`
+                remove.setAttribute("aria-label", remove.title)
+                remove.addEventListener("click", () => onRemove(username))
+                item.append(remove)
+            }
+
+            list.appendChild(item)
+        })
 }
 
 async function setupLists(root, api) {
