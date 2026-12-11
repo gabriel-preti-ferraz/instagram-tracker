@@ -125,7 +125,7 @@ async function getNotFollowingBack() {
     return suspects
         .filter(([id]) => !found.has(id))
         .map(([, user]) => user)
-        .sort((a, b) => a.username.localeCompare(b.username))
+        .sort((a, b) => new Date(b.followedAt) - new Date(a.followedAt))
 }
 
 const MAX_LIST_SIZE = 5000
