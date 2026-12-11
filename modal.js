@@ -79,7 +79,7 @@ function createAvatar(url) {
     return avatar
 }
 
-function renderList(root, id, users, { onSelect, onLoad, onRemove, onError, emptyText = "Nothing to show yet." } = {}) {
+function renderList(root, id, users, { onSelect, onRemove, emptyText = "Nothing to show yet." } = {}) {
     const list = root.getElementById(id)
     list.replaceChildren()
 
@@ -122,36 +122,17 @@ function renderList(root, id, users, { onSelect, onLoad, onRemove, onError, empt
 
         item.appendChild(user)
 
-        if (onLoad) {
+        if (onRemove) {
             item.className = "row"
             item.dataset.username = username
 
-            const date = document.createElement("span")
-            date.className = "last-load"
-            date.textContent = formatDate(profile.lastLoad)
-
-            const button = document.createElement("button")
-            button.className = "load"
-            button.textContent = "Load"
-            button.addEventListener("click", () =>
-                runLoad(button, async () => {
-                    profile.lastLoad = await onLoad(username)
-                    date.textContent = formatDate(profile.lastLoad)
-                    user.click()
-                }, onError)
-            )
-
-            item.append(date, button)
-
-            if (onRemove) {
-                const remove = document.createElement("button")
-                remove.className = "remove"
-                remove.textContent = "✕"
-                remove.title = `Remove @${username}`
-                remove.setAttribute("aria-label", remove.title)
-                remove.addEventListener("click", () => onRemove(username))
-                item.append(remove)
-            }
+            const remove = document.createElement("button")
+            remove.className = "remove"
+            remove.textContent = "✕"
+            remove.title = `Remove @${username}`
+            remove.setAttribute("aria-label", remove.title)
+            remove.addEventListener("click", () => onRemove(username))
+            item.append(remove)
         }
 
         list.appendChild(item)
@@ -180,32 +161,56 @@ async function setupProfiles(root, api) {
         error.hidden = !message
     }
 
-    const showResults = (data, emptyText) => {
-        renderList(root, "their-followers", data?.followers ?? [], { emptyText: data?.emptyText ?? emptyText })
-        renderList(root, "their-following", data?.following ?? [], { emptyText: data?.emptyText ?? emptyText })
+    const types = ["followers", "following"]
+    const loadButton = (type) => root.querySelector(`[data-their-load="${type}"]`)
+
+    const showResult = (type, data, emptyText) => {
+        renderList(root, `their-${type}`, data?.users ?? [], { emptyText: data?.emptyText ?? emptyText })
+        root.querySelector(`[data-their-date="${type}"]`).textContent = formatDate(data?.loadedAt)
     }
 
     const showProfile = async (username) => {
         selected = username
         const data = await api.getProfile(username)
-        if (selected === username) showResults(data, "Click Load to fetch this profile.")
+        if (selected !== username) return
+
+        showError()
+        for (const type of types) {
+            showResult(type, data?.[type], "Click Load to fetch this list.")
+            if (loadButton(type).textContent === "Load") loadButton(type).disabled = false
+        }
+    }
+
+    const clearSelection = () => {
+        selected = undefined
+        for (const type of types) {
+            showResult(type, undefined, "Select a profile above.")
+            loadButton(type).disabled = true
+        }
+    }
+
+    for (const type of types) {
+        const button = loadButton(type)
+
+        button.addEventListener("click", async () => {
+            const username = selected
+            await runLoad(button, async () => {
+                const result = await api.loadProfile(username, type)
+                if (selected === username) showResult(type, result)
+            }, (err) => {
+                if (selected === username) renderList(root, `their-${type}`, [], { emptyText: err.message })
+            })
+            button.disabled = !selected
+        })
     }
 
     const refresh = async () => {
         renderList(root, "profiles", await api.getProfiles(), {
             emptyText: "No profiles yet. Add one above.",
             onSelect: showProfile,
-            onLoad: async (username) => {
-                showError()
-                return (await api.loadProfile(username)).loadedAt
-            },
-            onError: (err) => showError(err.message),
             onRemove: async (username) => {
                 await api.removeProfile(username)
-                if (selected === username) {
-                    selected = undefined
-                    showResults(undefined, "Select a profile above.")
-                }
+                if (selected === username) clearSelection()
                 await refresh()
             },
         })
@@ -225,7 +230,7 @@ async function setupProfiles(root, api) {
             input.value = ""
             await refresh()
             const row = [...root.querySelectorAll("#profiles .row")].find((r) => r.dataset.username === username)
-            row?.querySelector(".load").click()
+            row?.querySelector(".user").click()
         } catch (err) {
             console.error(err)
             showError(err.message)
@@ -235,7 +240,7 @@ async function setupProfiles(root, api) {
         }
     })
 
-    showResults(undefined, "Select a profile above.")
+    clearSelection()
     await refresh()
 }
 

@@ -1,3 +1,5 @@
+<!--<link rel="stylesheet" href="modal.css">-->
+
 <div class="overlay">
     <div class="modal" role="dialog" aria-modal="true">
         <header class="header">
@@ -45,11 +47,23 @@
                     <ul class="list" id="profiles"></ul>
                 </div>
                 <div class="block">
-                    <h3>Follower updates</h3>
+                    <div class="block-header">
+                        <h3>Follower updates</h3>
+                        <div class="load-info">
+                            <span class="last-load" data-their-date="followers">Never loaded</span>
+                            <button class="load" data-their-load="followers" disabled>Load</button>
+                        </div>
+                    </div>
                     <ul class="list" id="their-followers"></ul>
                 </div>
                 <div class="block">
-                    <h3>Following updates</h3>
+                    <div class="block-header">
+                        <h3>Following updates</h3>
+                        <div class="load-info">
+                            <span class="last-load" data-their-date="following">Never loaded</span>
+                            <button class="load" data-their-load="following" disabled>Load</button>
+                        </div>
+                    </div>
                     <ul class="list" id="their-following"></ul>
                 </div>
             </section>

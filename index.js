@@ -20,16 +20,12 @@ async function getJson(url) {
     }
 }
 
-const MAX_PASSES = 3
-
-async function fetchPass(userId, type, limit) {
+async function fetchAllUsers(userId, type, limit = Infinity) {
     const users = new Map()
-    let received = 0
     let maxId
 
     do {
-        const params = new URLSearchParams({ count: type === "following" ? 200 : 50 })
-        if (type === "following") params.set("order", "date_followed_latest")
+        const params = new URLSearchParams({ count: type === "following" ? "200" : "50" })
         if (maxId) params.set("max_id", maxId)
 
         const response = await fetch(`/api/v1/friendships/${userId}/${type}/?${params}`, {
@@ -44,9 +40,6 @@ async function fetchPass(userId, type, limit) {
         for (const user of data.users) {
             users.set(String(user.pk), { username: user.username, avatar: user.profile_pic_url })
         }
-        received += data.users.length
-
-        console.log({ type, received: data.users.length, totalStored: users.size, next_max_id: data.next_max_id })
 
         if (users.size > limit) throw new Error(`This profile is too large (limit: ${limit}).`)
 
@@ -54,26 +47,8 @@ async function fetchPass(userId, type, limit) {
         if (maxId) await pause()
     } while (maxId)
 
-    return { users, received }
-}
-
-async function fetchAllUsers(userId, type, limit = Infinity) {
-    const all = new Map()
-    let expected = 0
-
-    for (let pass = 1; pass <= MAX_PASSES; pass++) {
-        if (pass > 1) await pause()
-
-        const { users, received } = await fetchPass(userId, type, limit)
-        for (const [id, user] of users) all.set(id, user)
-        expected = Math.max(expected, received)
-
-        console.log(`${type}, pass ${pass}: ${all.size}/${expected}`)
-
-        if (all.size >= expected || all.size > 1000) break
-    }
-
-    return all
+    console.log(`${type}: ${users.size} users loaded`)
+    return users
 }
 
 async function getNotFollowingBack() {
@@ -81,8 +56,6 @@ async function getNotFollowingBack() {
     const following = await fetchAllUsers(userId, "following")
     await pause()
     const followers = await fetchAllUsers(userId, "followers")
-    console.log(`following: ${following.size}`)
-    console.log(`followers: ${followers.size}`)
 
     return [...following]
         .filter(([id]) => !followers.has(id))
@@ -149,7 +122,9 @@ async function findInFollowing(username) {
     const params = new URLSearchParams({ query: username })
     const data = await getJson(`/api/v1/friendships/${getLoggedUserId()}/following/?${params}`)
     const user = data.users?.find((u) => u.username === username)
-    return user && { id: String(user.pk), username, avatar: user.profile_pic_url }
+    if (!user) return
+
+    return { id: String(user.pk), username, avatar: user.profile_pic_url }
 }
 
 async function findInProfilePage(username) {
@@ -173,32 +148,32 @@ async function findProfile(username) {
     return profile
 }
 
-async function loadThirdParty(username) {
+async function loadThirdParty(username, type) {
     const info = (await readProfiles()).find((p) => p.username === username)
     if (!info) throw new Error("Profile not found.")
-    await pause()
-    const followers = Object.fromEntries(await fetchAllUsers(info.id, "followers", MAX_LIST_SIZE))
-    await pause()
-    const following = Object.fromEntries(await fetchAllUsers(info.id, "following", MAX_LIST_SIZE))
 
-    const previous = await readStorage(snapshotKeyFor(info.id))
-    const emptyText = previous ? NO_CHANGES : FIRST_LOAD
+    await findInFollowing(username)
+    await pause()
+
+    const current = Object.fromEntries(await fetchAllUsers(info.id, type, MAX_LIST_SIZE))
+    if (Object.keys(current).length === 0) {
+        throw new Error("Instagram returned an empty list. The profile may be private.")
+    }
+
+    const previous = (await readStorage(snapshotKeyFor(info.id)))?.[type]
     const result = {
-        followers: previous ? compareUsers(previous.followers, followers) : [],
-        following: previous ? compareUsers(previous.following, following) : [],
-        emptyText,
+        users: previous ? compareUsers(previous, current) : [],
+        emptyText: previous ? NO_CHANGES : FIRST_LOAD,
         loadedAt: Date.now(),
     }
 
-    const profiles = await readProfiles()
-    const profile = profiles.find((p) => p.id === info.id)
-    if (!profile) return result
+    if (!(await readProfiles()).some((p) => p.id === info.id)) return result
 
-    profile.lastLoad = result.loadedAt
+    const snapshot = await readStorage(snapshotKeyFor(info.id))
+    const results = await readStorage(resultKeyFor(info.id))
     await chrome.storage.local.set({
-        [profilesKey()]: profiles,
-        [snapshotKeyFor(info.id)]: { followers, following },
-        [resultKeyFor(info.id)]: result,
+        [snapshotKeyFor(info.id)]: { ...snapshot, [type]: current },
+        [resultKeyFor(info.id)]: { ...results, [type]: result },
     })
     return result
 }
