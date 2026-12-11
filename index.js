@@ -20,12 +20,16 @@ async function getJson(url) {
     }
 }
 
-async function fetchAllUsers(userId, type, limit = Infinity) {
+const MAX_PASSES = 3
+
+async function fetchPass(userId, type, limit) {
     const users = new Map()
+    let received = 0
     let maxId
 
     do {
-        const params = new URLSearchParams({ count: "200" })
+        const params = new URLSearchParams({ count: type === "following" ? 200 : 50 })
+        if (type === "following") params.set("order", "date_followed_latest")
         if (maxId) params.set("max_id", maxId)
 
         const response = await fetch(`/api/v1/friendships/${userId}/${type}/?${params}`, {
@@ -40,6 +44,9 @@ async function fetchAllUsers(userId, type, limit = Infinity) {
         for (const user of data.users) {
             users.set(String(user.pk), { username: user.username, avatar: user.profile_pic_url })
         }
+        received += data.users.length
+
+        console.log({ type, received: data.users.length, totalStored: users.size, next_max_id: data.next_max_id })
 
         if (users.size > limit) throw new Error(`This profile is too large (limit: ${limit}).`)
 
@@ -47,8 +54,26 @@ async function fetchAllUsers(userId, type, limit = Infinity) {
         if (maxId) await pause()
     } while (maxId)
 
-    console.log(`${type}: ${users.size} users loaded`)
-    return users
+    return { users, received }
+}
+
+async function fetchAllUsers(userId, type, limit = Infinity) {
+    const all = new Map()
+    let expected = 0
+
+    for (let pass = 1; pass <= MAX_PASSES; pass++) {
+        if (pass > 1) await pause()
+
+        const { users, received } = await fetchPass(userId, type, limit)
+        for (const [id, user] of users) all.set(id, user)
+        expected = Math.max(expected, received)
+
+        console.log(`${type}, pass ${pass}: ${all.size}/${expected}`)
+
+        if (all.size >= expected || all.size > 1000) break
+    }
+
+    return all
 }
 
 async function getNotFollowingBack() {
@@ -56,6 +81,8 @@ async function getNotFollowingBack() {
     const following = await fetchAllUsers(userId, "following")
     await pause()
     const followers = await fetchAllUsers(userId, "followers")
+    console.log(`following: ${following.size}`)
+    console.log(`followers: ${followers.size}`)
 
     return [...following]
         .filter(([id]) => !followers.has(id))
