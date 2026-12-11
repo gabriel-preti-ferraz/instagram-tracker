@@ -92,7 +92,7 @@ function renderList(root, id, users, { onSelect, onRemove, emptyText = "Nothing 
     }
 
     users.forEach((profile) => {
-        const { username, avatar, change } = profile
+        const { username, avatar, change, status } = profile
         const item = document.createElement("li")
         const user = document.createElement(onSelect ? "button" : "a")
         user.className = "user"
@@ -107,6 +107,13 @@ function renderList(root, id, users, { onSelect, onRemove, emptyText = "Nothing 
         user.appendChild(createAvatar(avatar))
 
         user.append(`@${username}`)
+
+        if (status) {
+            const badge = document.createElement("span")
+            badge.className = `badge ${status}`
+            badge.textContent = status === "unavailable" ? "Unavailable" : "Reactivated"
+            user.appendChild(badge)
+        }
 
         if (onSelect) {
             user.addEventListener("click", () => {

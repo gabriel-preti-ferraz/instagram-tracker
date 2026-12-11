@@ -287,3 +287,19 @@ h3 {
 [data-their-load]:disabled {
     cursor: default;
 }
+
+.badge {
+    margin-left: auto;
+    padding: 0 0.5rem;
+    font: var(--small);
+    border: 1px solid currentColor;
+    border-radius: 1rem;
+}
+
+.badge.unavailable {
+    color: var(--negative);
+}
+
+.badge.reactivated {
+    color: var(--positive);
+}

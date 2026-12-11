@@ -20,103 +20,97 @@ async function getJson(url) {
     }
 }
 
-async function fetchAllUsers(userId, type, limit = Infinity) {
-    const users = new Map();
-    const cursors = new Set();
+const MAX_PASSES = 3
+const MAX_CHECKS = 30
 
-    let maxId;
-    let useOrdering = type === "following";
-    let firstRequest = true;
+async function fetchPass(userId, type, limit, users) {
+    const seen = new Set()
+    const before = users.size
+    let repeated = 0
+    let expectedRepeated = 0
+    let offset = 0
+    let maxId
 
     do {
-        const params = new URLSearchParams({
-            count: type === "following" ? "200" : "50"
-        });
+        const params = new URLSearchParams({ count: type === "following" ? "200" : "50" })
 
         if (type === "followers") {
-            params.set("search_surface", "follow_list_page");
+            params.set("search_surface", "follow_list_page")
+        } else {
+            params.set("order", "date_followed_latest")
         }
 
-        if (type === "following" && useOrdering) {
-            params.set("order", "date_followed_latest");
-        }
+        if (maxId) params.set("max_id", maxId)
 
-        if (maxId) {
-            params.set("max_id", maxId);
-        }
-
-        const url =
-            `/api/v1/friendships/${userId}/${type}/?${params}`;
-
-        const response = await fetch(url, {
-            headers: {
-                "X-IG-App-ID": IG_APP_ID
-            },
-            credentials: "include"
-        });
-
-        if (!response.ok) {
-            throw new Error(
-                `Instagram returned ${response.status} in ${type}`
-            );
-        }
-
-        const data = await response.json();
-
-        if (!Array.isArray(data.users)) {
-            throw new Error(`Unexpected response in ${type}`);
-        }
-
-        if (
-            firstRequest &&
-            type === "following" &&
-            useOrdering &&
-            data.users.length === 0 &&
-            data.has_more
-        ) {
-            useOrdering = false;
-            maxId = undefined;
-            await pause();
-            continue;
-        }
-
-        firstRequest = false;
+        const data = await getJson(`/api/v1/friendships/${userId}/${type}/?${params}`)
+        if (!Array.isArray(data.users)) throw new Error(`Unexpected response in ${type}`)
 
         for (const user of data.users) {
-            const id = String(user.pk ?? user.pk_id);
-
-            if (!id || id === "undefined") continue;
-
-            users.set(id, {
-                id,
-                username: user.username,
-                avatar: user.profile_pic_url
-            });
+            const id = String(user.pk)
+            if (seen.has(id)) repeated++
+            seen.add(id)
+            users.set(id, { username: user.username, avatar: user.profile_pic_url })
         }
 
-        if (users.size > limit) {
-            throw new Error(
-                `This profile is too large (limit: ${limit}).`
-            );
+        if (users.size > limit) throw new Error(`This profile is too large (limit: ${limit}).`)
+
+        const next = data.next_max_id
+        if (/^\d+$/.test(next)) {
+            const span = Number(next) - offset
+            const step = Math.max(Math.ceil(span / 2), span - 100)
+            expectedRepeated += span - step
+            offset += step
+            maxId = String(offset)
+        } else {
+            maxId = next
         }
 
-        maxId = data.next_max_id
-            ? String(data.next_max_id)
-            : undefined;
+        if (maxId) await pause()
+    } while (maxId)
 
-        if (!data.has_more || !maxId || cursors.has(maxId)) {
-            break;
-        }
+    return { added: users.size - before, lost: Math.max(0, repeated - expectedRepeated) }
+}
 
-        cursors.add(maxId);
+async function fetchAllUsers(userId, type, limit = Infinity, isFirstLoad = true) {
+    const users = new Map()
+    let estimate
 
-        if (maxId) await pause();
+    for (let pass = 1; pass <= MAX_PASSES; pass++) {
+        if (pass > 1) await pause()
 
-    } while (maxId);
+        const { added, lost } = await fetchPass(userId, type, limit, users)
+        estimate = pass === 1 ? lost : (estimate * lost) / Math.max(users.size, 1)
+        console.log(`${type}, pass ${pass}: ${users.size} users (+${added}, ${lost} lost)`)
 
-    console.log(`${type}: ${users.size} users loaded`);
+        if (pass > 1 && added === 0) break
+        if (!isFirstLoad && estimate < 1) break
+    }
 
-    return users;
+    return users
+}
+
+async function findStillThere(userId, type, suspects) {
+    const found = new Map()
+
+    for (const [id, user] of suspects.slice(0, MAX_CHECKS)) {
+        await pause()
+        const params = new URLSearchParams({ query: user.username })
+        const data = await getJson(`/api/v1/friendships/${userId}/${type}/?${params}`)
+        if (data.users?.some((u) => String(u.pk) === id)) found.set(id, user)
+    }
+
+    return found
+}
+
+async function completeList(userId, type, current, previous = {}) {
+    const missing = Object.entries(previous).filter(([id]) => !(id in current))
+    for (const [id, user] of await findStillThere(userId, type, missing)) current[id] = user
+
+    const before = Object.keys(previous).length
+    const now = Object.keys(current).length
+    if (now < before * 0.9 && before - now > 10) {
+        throw new Error(`Incomplete ${type} list (${now} of ${before}). Nothing was saved.`)
+    }
 }
 
 async function getNotFollowingBack() {
@@ -125,8 +119,11 @@ async function getNotFollowingBack() {
     await pause()
     const followers = await fetchAllUsers(userId, "followers")
 
-    return [...following]
-        .filter(([id]) => !followers.has(id))
+    const suspects = [...following].filter(([id]) => !followers.has(id))
+    const found = await findStillThere(userId, "followers", suspects)
+
+    return suspects
+        .filter(([id]) => !found.has(id))
         .map(([, user]) => user)
         .sort((a, b) => a.username.localeCompare(b.username))
 }
@@ -137,7 +134,7 @@ function compareUsers(previous, current) {
     const diff = (from, other, change) =>
         Object.entries(from)
             .filter(([id]) => !(id in other))
-            .map(([, user]) => ({ ...user, change }))
+            .map(([id, user]) => ({ id, ...user, change }))
             .sort((a, b) => a.username.localeCompare(b.username))
 
     return [...diff(current, previous, "+"), ...diff(previous, current, "-")]
@@ -146,18 +143,63 @@ function compareUsers(previous, current) {
 const FIRST_LOAD = "First load saved. Load again later to see changes."
 const NO_CHANGES = "No changes since the previous load."
 
+async function checkUnavailable(id) {
+    const response = await fetch(`/api/v1/users/${id}/info/`, {
+        headers: { "X-IG-App-ID": IG_APP_ID },
+        credentials: "include",
+    })
+    const data = await response.json().catch(() => null)
+
+    if (response.ok && data?.user) return false
+    if (response.status === 404 && data?.status === "fail") return true
+
+    console.log(`Account check failed for ${id}: ${response.status}`, data)
+    if (response.status === 429) throw new Error("rate limited")
+    return null
+}
+
+async function addStatus(users, storageKey) {
+    const unavailable = new Set(await readStorage(storageKey))
+    let checks = 0
+    let stopped = false
+
+    for (const user of users) {
+        if (user.change === "+") {
+            if (unavailable.delete(user.id)) user.status = "reactivated"
+            continue
+        }
+        if (stopped || checks >= MAX_CHECKS) continue
+
+        checks++
+        await pause()
+        try {
+            if (await checkUnavailable(user.id)) {
+                user.status = "unavailable"
+                unavailable.add(user.id)
+            }
+        } catch (err) {
+            console.error(err)
+            stopped = true
+        }
+    }
+
+    await chrome.storage.local.set({ [storageKey]: [...unavailable] })
+}
+
 async function loadFollowerUpdates(key) {
     const userId = getLoggedUserId()
     const snapshotKey = `snapshot:${userId}:followers`
 
-    const current = Object.fromEntries(await fetchAllUsers(userId, "followers"))
     const previous = (await chrome.storage.local.get(snapshotKey))[snapshotKey]
+    const current = Object.fromEntries(await fetchAllUsers(userId, "followers", Infinity, !previous))
+    await completeList(userId, "followers", current, previous)
 
     const result = {
         users: previous ? compareUsers(previous, current) : [],
         emptyText: previous ? NO_CHANGES : FIRST_LOAD,
         loadedAt: Date.now(),
     }
+    await addStatus(result.users, `unavailable:${userId}:followers`)
     await chrome.storage.local.set({ [snapshotKey]: current, [key]: result })
     return result
 }
@@ -167,6 +209,7 @@ async function loadFollowerUpdates(key) {
 const profilesKey = () => `profiles:${getLoggedUserId()}`
 const snapshotKeyFor = (id) => `snapshot:${getLoggedUserId()}:profile:${id}`
 const resultKeyFor = (id) => `result:${getLoggedUserId()}:${id}`
+const unavailableKeyFor = (id, type) => `unavailable:${getLoggedUserId()}:profile:${id}:${type}`
 
 async function readStorage(key) {
     return (await chrome.storage.local.get(key))[key]
@@ -223,17 +266,21 @@ async function loadThirdParty(username, type) {
     await findInFollowing(username)
     await pause()
 
-    const current = Object.fromEntries(await fetchAllUsers(info.id, type, MAX_LIST_SIZE))
+    const previous = (await readStorage(snapshotKeyFor(info.id)))?.[type]
+    const current = Object.fromEntries(await fetchAllUsers(info.id, type, MAX_LIST_SIZE, !previous))
     if (Object.keys(current).length === 0) {
         throw new Error("Instagram returned an empty list. The profile may be private.")
     }
 
-    const previous = (await readStorage(snapshotKeyFor(info.id)))?.[type]
+    await completeList(info.id, type, current, previous)
+
     const result = {
         users: previous ? compareUsers(previous, current) : [],
         emptyText: previous ? NO_CHANGES : FIRST_LOAD,
         loadedAt: Date.now(),
     }
+
+    await addStatus(result.users, unavailableKeyFor(info.id, type))
 
     if (!(await readProfiles()).some((p) => p.id === info.id)) return result
 
@@ -260,13 +307,18 @@ const api = {
     },
 
     async loadList(id) {
-        const key = listKey(id)
+        try {
+            const key = listKey(id)
 
-        if (id === "my-followers") return loadFollowerUpdates(key)
+            if (id === "my-followers") return await loadFollowerUpdates(key)
 
-        const result = { users: await getNotFollowingBack(), loadedAt: Date.now() }
-        await chrome.storage.local.set({ [key]: result })
-        return result
+            const result = { users: await getNotFollowingBack(), loadedAt: Date.now() }
+            await chrome.storage.local.set({ [key]: result })
+            return result
+        } catch (err) {
+            alert(err.message)
+            throw err
+        }
     },
 
     async getProfiles() {
@@ -295,7 +347,12 @@ const api = {
         if (!profile) return
 
         await chrome.storage.local.set({ [profilesKey()]: profiles.filter((p) => p !== profile) })
-        await chrome.storage.local.remove([snapshotKeyFor(profile.id), resultKeyFor(profile.id)])
+        await chrome.storage.local.remove([
+            snapshotKeyFor(profile.id),
+            resultKeyFor(profile.id),
+            unavailableKeyFor(profile.id, "followers"),
+            unavailableKeyFor(profile.id, "following"),
+        ])
     },
 
     loadProfile: loadThirdParty,
