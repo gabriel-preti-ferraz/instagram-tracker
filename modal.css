@@ -80,6 +80,10 @@ h1 {
     box-shadow: var(--shadow);
 }
 
+#close:hover {
+    background-color: var(--bg);
+}
+
 .tabs {
     display: flex;
     border-bottom: 1px solid var(--bg-dark);
