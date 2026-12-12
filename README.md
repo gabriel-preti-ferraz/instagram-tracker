@@ -33,6 +33,12 @@
 
 > The usernames in the screenshots are made-up examples.
 
+## 📚 Documentation
+ 
+The full documentation is available on GitBook: **[gabriel-preti-ferraz.gitbook.io/instagram-tracker](https://gabriel-preti-ferraz.gitbook.io/instagram-tracker)**
+ 
+It covers installation, each feature, how the lists are loaded, where data is stored, the Instagram routes used, configuration, troubleshooting, and limitations and privacy.
+
 ## 🧪 Technologies
 
 * JavaScript (vanilla);
@@ -79,6 +85,7 @@ modal.css           modal styles
 * **Lists may be incomplete:** Instagram sometimes skips people or hides deactivated accounts, so counts can differ a little from the profile. A `−` is not always an unfollow: the account may have been deactivated or blocked you.
 * **Big accounts are slow:** each load makes many requests with pauses between them. Profiles above 5,000 on a list are not supported.
 * **Local data:** everything is saved in `chrome.storage.local`, on your computer, and removed if you uninstall the extension.
+* **Docs:** see the [documentation](https://gabriel-preti-ferraz.gitbook.io/instagram-tracker) for details on each limitation.
 
 ## 📫 Contributing to instagram-tracker
 
