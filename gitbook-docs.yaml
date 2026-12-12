@@ -1,12 +1,11 @@
 $schema: https://api.gitbook.com/gitbook-docs.yaml
-
 site:
   title: Instagram Tracker
   structure:
     - type: space
       key: main
       title: Instagram Tracker
-      path: /
+      path: undefined
       default: true
       content:
         directory: ./
