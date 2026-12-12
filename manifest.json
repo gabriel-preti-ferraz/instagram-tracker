@@ -19,7 +19,7 @@
     ],
     "web_accessible_resources": [
         {
-            "resources": ["modal.html", "modal.css"],
+            "resources": ["modal.html", "modal.css", "assets/fonts/Inter/*.ttf"],
             "matches": ["https://www.instagram.com/*"]
         }
     ],
