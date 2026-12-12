@@ -22,7 +22,7 @@ description: Common problems and error messages.
 | `Unexpected response in followers/following` | The response format changed. Look at the response in the **Network** tab. |
 | `This profile is too large (limit: 5000).` | The list exceeds `MAX_LIST_SIZE`. |
 | `Incomplete followers list (x of y). Nothing was saved.` | Instagram returned far fewer people than last time. Try again later. |
-| `Instagram returned an empty list. The profile may be private.` | The list came empty. Private profiles are not supported. |
+| `Instagram returned an empty list. The profile may be private.` | The list came empty. Private profiles that you don't follow are not supported. |
 | `Could not find this profile. Check the username.` | The username wasn't found by search or in the page. |
 | `Profile already added.` | That username is already in the list. |
 | `Invalid username.` | Usernames have up to 30 letters, numbers, `.` or `_`. |

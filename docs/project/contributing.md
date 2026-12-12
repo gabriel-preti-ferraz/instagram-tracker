@@ -21,4 +21,4 @@ See GitHub's guide on [how to create a pull request](https://help.github.com/en/
 
 ## License
 
-See the [LICENSE](https://github.com/gabriel-preti-ferraz/instagram-tracker/blob/main/LICENSE.md) file.
+See the [LICENSE](https://github.com/gabriel-preti-ferraz/instagram-tracker/blob/main/LICENSE) file.

@@ -1,5 +1,5 @@
 ---
-description: Track the followers and following of public profiles.
+description: Track the followers and following of public profiles, as well as the private profiles you follow.
 ---
 
 # Third-Party Profiles
@@ -37,6 +37,6 @@ Click the **✕** next to it. The profile and everything saved about it are dele
 
 ## Limits
 
-* Only **public** profiles are supported. A private profile usually returns an empty list, and the load fails with a message.
+* Only **public** profiles and the **private** profiles that the **logged-in account follows** are accepted. A private profile that you don't follow will generally returns an empty list, and the load fails with a message.
 * Lists with more than **5,000** accounts are refused.
 * Big profiles are slow: every load makes many requests with pauses.

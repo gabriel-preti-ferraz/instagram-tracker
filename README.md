@@ -94,6 +94,6 @@ Alternatively, refer to GitHub's documentation on [how to create a pull request]
 
 ## 📝 License
 
-This project is under license. See the archive [LICENSE](LICENSE.md) for more details.
+This project is under license. See the archive [LICENSE](LICENSE) for more details.
 
 [⬆ Back to top](#instagram-tracker)<br>
