@@ -53,7 +53,8 @@ button {
     display: flex;
     flex-direction: column;
     width: min(600px, 90vw);
-    height: fit-content;
+    max-height: 90vh;
+    max-height: 90dvh;
     overflow: hidden;
     border-radius: 1rem;
     background: var(--bg);
@@ -112,10 +113,13 @@ h1 {
     grid-template-columns: minmax(0, 1fr);
     flex: 1;
     padding: 0 1.5rem;
+    min-height: 0;
+    overflow-y: auto;
 }
 
 .content [data-panel] {
     grid-area: 1 / 1;
+    min-width: 1;
 }
 
 .content [data-panel][hidden] {
@@ -144,6 +148,7 @@ h3 {
     border-radius: 0.75rem;
     background: var(--bg-light);
     box-shadow: var(--shadow);
+    overscroll-behavior: contain;
 }
 
 .list li + li {
