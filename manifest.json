@@ -2,6 +2,7 @@
     "manifest_version": 3,
     "name": "Instagram Tracker",
     "version": "1.0.0",
+    "description": "An extension that tracks Instagram followers and following: see who doesn't follow you back and who started or stopped following an account between two loads.",
     "action": {},
     "permissions": ["storage"],
     "icons": {
